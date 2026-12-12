@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Планировщик дедлайнов</title>
+<style>
+  :root{
+    --bg:#0f1220; --card:#1a1f35; --card2:#232946; --text:#e8eaf6;
+    --muted:#8b93b5; --accent:#6c7bff;
+    --fire:#ff4d5e; --soon:#ffb020; --ok:#3ddc84;
+  }
+  *{box-sizing:border-box; margin:0; padding:0}
+  body{
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    background:radial-gradient(1200px 600px at 20% -10%, #222a4d 0%, var(--bg) 60%);
+    color:var(--text); min-height:100vh; padding:24px 16px 80px;
+  }
+  .wrap{max-width:760px; margin:0 auto}
+  h1{font-size:1.5rem; margin-bottom:4px}
+  .sub{color:var(--muted); font-size:.9rem; margin-bottom:20px}
+
+  .card{background:var(--card); border:1px solid #2c3358; border-radius:16px; padding:16px; margin-bottom:16px}
+  .form-grid{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+  .form-grid .full{grid-column:1/-1}
+  label{display:block; font-size:.78rem; color:var(--muted); margin-bottom:4px}
+  input,select{
+    width:100%; padding:10px 12px; border-radius:10px; border:1px solid #343c66;
+    background:var(--card2); color:var(--text); font-size:.95rem; outline:none;
+  }
+  input:focus,select:focus{border-color:var(--accent)}
+  button{
+    cursor:pointer; border:none; border-radius:10px; padding:11px 16px;
+    font-size:.95rem; font-weight:600; color:#fff; background:var(--accent);
+    transition:.15s;
+  }
+  button:hover{filter:brightness(1.1)}
+  button.ghost{background:transparent; border:1px solid #343c66; color:var(--muted)}
+  button.ghost:hover{color:var(--text); border-color:var(--accent)}
+  .add-btn{width:100%; margin-top:12px}
+
+  .toolbar{display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:14px}
+  .toolbar .spacer{flex:1}
+  .stats{display:flex; gap:14px; font-size:.85rem; color:var(--muted)}
+  .stats b{color:var(--text)}
+
+  .task{
+    display:flex; gap:12px; align-items:flex-start; padding:14px;
+    background:var(--card); border:1px solid #2c3358; border-left:5px solid var(--muted);
+    border-radius:14px; margin-bottom:10px; transition:.15s;
+  }
+  .task:hover{transform:translateX(2px)}
+  .task.fire{border-left-color:var(--fire)}
+  .task.soon{border-left-color:var(--soon)}
+  .task.ok{border-left-color:var(--ok)}
+  .task.done{opacity:.45}
+  .task.done .t-title{text-decoration:line-through}
+
+  .check{
+    width:22px; height:22px; min-width:22px; margin-top:2px; border-radius:6px;
+    border:2px solid #4a5388; background:transparent; display:grid; place-items:center;
+    cursor:pointer; font-size:13px; color:#fff; padding:0;
+  }
+  .task.done .check{background:var(--ok); border-color:var(--ok)}
+  .check:hover{border-color:var(--accent)}
+
+  .t-body{flex:1; min-width:0}
+  .t-title{font-weight:600; font-size:1rem; word-break:break-word}
+  .t-meta{display:flex; gap:10px; flex-wrap:wrap; font-size:.8rem; color:var(--muted); margin-top:4px}
+  .badge{padding:2px 8px; border-radius:999px; font-size:.72rem; font-weight:600}
+  .badge.fire{background:rgba(255,77,94,.15); color:var(--fire)}
+  .badge.soon{background:rgba(255,176,32,.15); color:var(--soon)}
+  .badge.ok{background:rgba(61,220,132,.15); color:var(--ok)}
+  .badge.over{background:var(--fire); color:#fff}
+
+  .del{background:transparent; border:none; color:var(--muted); font-size:1.1rem; padding:4px 8px; cursor:pointer}
+  .del:hover{color:var(--fire)}
+
+  .empty{text-align:center; color:var(--muted); padding:40px 0; font-size:.95rem}
+  .notif-note{font-size:.78rem; color:var(--muted); margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>📅 Планировщик дедлайнов</h1>
+  <div class="sub">Добавь предмет, задание и дедлайн — список сам отсортируется по срочности.</div>
+
+  <!-- Форма -->
+  <div class="card">
+    <div class="form-grid">
+      <div>
+        <label>Предмет</label>
+        <input id="subject" placeholder="Математика" autocomplete="off">
+      </div>
+      <div>
+        <label>Задание</label>
+        <input id="title" placeholder="№ 245, стр. 30" autocomplete="off">
+      </div>
+      <div class="full">
+        <label>Дедлайн</label>
+        <input id="deadline" type="datetime-local">
+      </div>
+    </div>
+    <button class="add-btn" id="addBtn">+ Добавить задание</button>
+    <div class="notif-note">🔔 Напоминание придёт за 1 час и в момент дедлайна (нужно разрешение на уведомления).</div>
+  </div>
+
+  <!-- Панель -->
+  <div class="toolbar">
+    <div class="stats" id="stats"></div>
+    <div class="spacer"></div>
+    <button class="ghost" id="notifBtn">🔔 Включить уведомления</button>
+    <button class="ghost" id="clearDone">Очистить выполненные</button>
+  </div>
+
+  <!-- Список -->
+  <div id="list"></div>
+</div>
+
+<script>
+const STORE = 'deadline-planner-v1';
+const REMINDED = 'deadline-planner-reminded';
+let tasks = JSON.parse(localStorage.getItem(STORE) || '[]');
+let reminded = JSON.parse(localStorage.getItem(REMINDED) || '{}');
+
+const $ = s => document.querySelector(s);
+const listEl = $('#list');
+
+function save(){
+  localStorage.setItem(STORE, JSON.stringify(tasks));
+  localStorage.setItem(REMINDED, JSON.stringify(reminded));
+}
+
+function urgency(t){
+  const diff = new Date(t.deadline) - Date.now();
+  if (diff < 0) return 'fire';                       // просрочено
+  if (diff < 24*3600*1000) return 'fire';            // < 24 ч — горит
+  if (diff < 3*24*3600*1000) return 'soon';          // < 3 дней — скоро
+  return 'ok';                                       // есть время
+}
+
+const LABELS = { fire:'🔥 Горит', soon:'⏳ Скоро', ok:'✅ Есть время' };
+
+function fmtDeadline(iso){
+  const d = new Date(iso);
+  const diff = d - Date.now();
+  const abs = Math.abs(diff);
+  const day = 24*3600*1000, hour = 3600*1000, min = 60*1000;
+  let rel;
+  if (abs < min) rel = 'меньше минуты';
+  else if (abs < hour) rel = `${Math.round(abs/min)} мин`;
+  else if (abs < day) rel = `${Math.round(abs/hour)} ч`;
+  else rel = `${Math.round(abs/day)} дн`;
+  const when = diff < 0 ? `просрочено на ${rel}` : `через ${rel}`;
+  const dateStr = d.toLocaleString('ru-RU', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'});
+  return `${dateStr} · ${when}`;
+}
+
+function render(){
+  // сортировка: сначала невыполненные, по дедлайну
+  const sorted = [...tasks].sort((a,b)=>{
+    if (a.done !== b.done) return a.done ? 1 : -1;
+    return new Date(a.deadline) - new Date(b.deadline);
+  });
+
+  const active = tasks.filter(t=>!t.done);
+  const fire = active.filter(t=>urgency(t)==='fire').length;
+  const soon = active.filter(t=>urgency(t)==='soon').length;
+  $('#stats').innerHTML = `Всего: <b>${active.length}</b> · 🔥 <b>${fire}</b> · ⏳ <b>${soon}</b>`;
+
+  if (!sorted.length){
+    listEl.innerHTML = `<div class="empty">Пока пусто. Добавь первое задание 👆</div>`;
+    return;
+  }
+
+  listEl.innerHTML = sorted.map(t=>{
+    const u = t.done ? 'ok' : urgency(t);
+    return `
+      <div class="task ${u} ${t.done?'done':''}" data-id="${t.id}">
+        <button class="check" data-act="toggle" title="Отметить">${t.done?'✓':''}</button>
+        <div class="t-body">
+          <div class="t-title">${esc(t.subject)} — ${esc(t.title)}</div>
+          <div class="t-meta">
+            <span class="badge ${u}">${t.done?'✓ Выполнено':LABELS[u]}</span>
+            <span>📅 ${fmtDeadline(t.deadline)}</span>
+          </div>
+        </div>
+        <button class="del" data-act="del" title="Удалить">✕</button>
+      </div>`;
+  }).join('');
+}
+
+function esc(s){
+  return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function addTask(){
+  const subject = $('#subject').value.trim();
+  const title = $('#title').value.trim();
+  const deadline = $('#deadline').value;
+  if (!subject || !title || !deadline){
+    alert('Заполни предмет, задание и дедлайн');
+    return;
+  }
+  tasks.push({ id: Date.now().toString(36), subject, title, deadline, done:false, created:Date.now() });
+  $('#title').value = '';
+  $('#deadline').value = '';
+  save(); render();
+}
+
+listEl.addEventListener('click', e=>{
+  const btn = e.target.closest('[data-act]');
+  if (!btn) return;
+  const id = btn.closest('.task').dataset.id;
+  const t = tasks.find(x=>x.id===id);
+  if (btn.dataset.act === 'toggle'){ t.done = !t.done; }
+  if (btn.dataset.act === 'del'){ tasks = tasks.filter(x=>x.id!==id); delete reminded[id]; }
+  save(); render();
+});
+
+$('#addBtn').addEventListener('click', addTask);
+$('#title').addEventListener('keydown', e=>{ if(e.key==='Enter') addTask(); });
+
+$('#clearDone').addEventListener('click', ()=>{
+  tasks = tasks.filter(t=>!t.done);
+  save(); render();
+});
+
+// ---------- Уведомления ----------
+$('#notifBtn').addEventListener('click', async ()=>{
+  if (!('Notification' in window)){ alert('Браузер не поддерживает уведомления'); return; }
+  const p = await Notification.requestPermission();
+  if (p === 'granted'){
+    new Notification('Уведомления включены ✅', { body:'Напомню за час и в момент дедлайна.' });
+  }
+});
+
+function maybeNotify(){
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const now = Date.now();
+  tasks.forEach(t=>{
+    if (t.done) return;
+    const dl = new Date(t.deadline).getTime();
+    const hourBefore = dl - 3600*1000;
+    // за час
+    if (now >= hourBefore && now < hourBefore + 60*1000 && !reminded[t.id+'_h']){
+      reminded[t.id+'_h'] = true; save();
+      new Notification('⏳ Скоро дедлайн', { body:`${t.subject}: ${t.title} — через час` });
+    }
+    // в момент дедлайна
+    if (now >= dl && now < dl + 60*1000 && !reminded[t.id+'_d']){
+      reminded[t.id+'_d'] = true; save();
+      new Notification('🔥 Дедлайн наступил', { body:`${t.subject}: ${t.title}` });
+    }
+  });
+}
+
+setInterval(()=>{ render(); maybeNotify(); }, 30000);
+render();
+maybeNotify();
+</script>
+</body>
+</html>
